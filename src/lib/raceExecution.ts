@@ -277,12 +277,12 @@ export function formatRaceExecutionSummary(
     ? `First half ${firstTime} (${firstPace}/km), second half ${secondTime} (${secondPace}/km).`
     : `前半程 ${firstTime}（${firstPace}/km），后半程 ${secondTime}（${secondPace}/km）。`;
   const anomaly = assessment.anomalies.find((item) => item.recoveredAfterward);
-  if (!anomaly) return `${halves}${verdict}`;
+  if (!anomaly) return [verdict, halves].join(en ? ' ' : '');
 
   const anomalyPace = formatPace(anomaly.paceSecondsPerKm);
   const anomalyGap = Math.round(anomaly.slowerThanAverageSecondsPerKm);
   const anomalyText = en
     ? ` Kilometer ${anomaly.kilometer} slowed to ${anomalyPace}/km (${anomalyGap}s/km slower than average) before pace recovered; this looks like an isolated stop/walk, cramp, or wall episode rather than a continuous fade, though the data cannot identify the exact cause.`
     : `第 ${anomaly.kilometer} 公里降到 ${anomalyPace}/km，比均配慢 ${anomalyGap} 秒/公里，随后能够恢复配速，这一点值得肯定；这更像一次停走、抽筋或撞墙后的短暂中断，而不是持续性掉速，具体原因仍需结合当时体感。`;
-  return `${halves}${verdict}${anomalyText}`;
+  return [verdict, anomalyText.trim(), halves].join(en ? ' ' : '');
 }

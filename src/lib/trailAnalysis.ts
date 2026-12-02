@@ -46,23 +46,28 @@ export function assessTrailExecution(
     && km.equivalentPaceSecondsPerKm !== undefined
     && Number.isFinite(km.equivalentPaceSecondsPerKm));
   const biggestClimb = terrain.gradeCoverage >= 0.8
-    ? usable.reduce<TrailKilometer | undefined>((best, km) =>
+    ? fullKilometers.filter((km) => km.altitudeCoverage >= 0.8).reduce<TrailKilometer | undefined>((best, km) =>
         !best || km.ascentMeters > best.ascentMeters ? km : best, undefined)
     : undefined;
   const climbFact = biggestClimb && biggestClimb.ascentMeters >= 15
     ? (en
-        ? `The largest climb was km ${biggestClimb.kilometer} (+${Math.round(biggestClimb.ascentMeters)} m${biggestClimb.paceSecondsPerKm ? `, ${trailPace(biggestClimb.paceSecondsPerKm)}/km raw pace` : ''}).`
-        : `最大爬升在第 ${biggestClimb.kilometer} 公里（上升 ${Math.round(biggestClimb.ascentMeters)} 米${biggestClimb.paceSecondsPerKm ? `，原始配速 ${trailPace(biggestClimb.paceSecondsPerKm)}/公里` : ''}）。`)
+        ? `The largest recorded kilometer climb was km ${biggestClimb.kilometer} (+${Math.round(biggestClimb.ascentMeters)} m${biggestClimb.paceSecondsPerKm ? `, ${trailPace(biggestClimb.paceSecondsPerKm)}/km raw pace` : ''}).`
+        : `有记录的公里段中，第 ${biggestClimb.kilometer} 公里爬升最多（上升 ${Math.round(biggestClimb.ascentMeters)} 米${biggestClimb.paceSecondsPerKm ? `，原始配速 ${trailPace(biggestClimb.paceSecondsPerKm)}/公里` : ''}）。`)
     : '';
   const totalFact = en
     ? `${(activity.distance / 1000).toFixed(1)} km with ${Math.round(activity.total_elevation_gain)} m ascent`
     : `${(activity.distance / 1000).toFixed(1)} 公里、累计爬升 ${Math.round(activity.total_elevation_gain)} 米`;
 
   if (terrain.gradeCoverage < 0.8 || usable.length < 6 || usable.length < fullKilometers.length * 0.7) {
+    const reason = terrain.gradeCoverage < 0.8
+      ? (en ? 'Altitude coverage is insufficient' : '逐公里海拔覆盖不足')
+      : fullKilometers.length < 6
+        ? (en ? `Only ${fullKilometers.length} full-length splits are available` : `仅有 ${fullKilometers.length} 个可比较的公里分段，不足 6 个`)
+        : (en ? `Only ${usable.length} of ${fullKilometers.length} splits have usable effort pace` : `${fullKilometers.length} 个公里分段中只有 ${usable.length} 个有可用等强配速`);
     return {
       summary: en
-        ? `${totalFact} completed. ${climbFact} Altitude-covered kilometer splits are insufficient to compare early and late effort; execution quality remains undetermined.`
-        : `完成 ${totalFact}。${climbFact}逐公里海拔覆盖不足，无法比较前后段等强配速，暂不评定执行质量。`,
+        ? `${totalFact} completed. ${climbFact} ${reason}; early and late effort cannot be compared reliably.`.replace(/ +/g, ' ')
+        : `完成 ${totalFact}。${climbFact}${reason}，无法可靠比较前后段，暂不评定执行质量。`,
     };
   }
 
@@ -99,7 +104,7 @@ export function assessTrailExecution(
           : (en ? 'Effort stayed reasonably steady across the race' : '前后段等强配速基本稳定，体能分配较稳');
   const hrFact = hrChange === undefined
     ? (en ? 'No comparable segment heart-rate data.' : '缺少可比的分段心率，不能进一步判断疲劳原因。')
-    : (en
+    : hrChange === 0 ? (en ? 'Average heart rate was unchanged.' : '前后段平均心率持平。') : (en
         ? `Late-section heart rate was ${Math.abs(hrChange)} bpm ${hrChange >= 0 ? 'higher' : 'lower'}.`
         : `后段心率较前段${hrChange >= 0 ? '高' : '低'} ${Math.abs(hrChange)} bpm。`);
   const effortFact = en

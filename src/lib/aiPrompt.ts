@@ -1010,14 +1010,9 @@ export function buildProfessionalPrompt(
     }
   }
 
-  // 鼓励加油的情绪价值要求
-  prompt += en ? `\n\n## Emotional Support & Encouragement` : `\n\n## 情绪价值与鼓励`;
   prompt += en
-    ? `\nWhen the workout was well-executed (pace consistency, HR control, or ranking top 30% in similar workouts), include genuine praise and encouragement. Examples: "Excellent execution — your pacing was spot on!" / "Strong workout! You're clearly building fitness." / "Great job holding steady — this shows real progress." Avoid generic "good job" — be specific about what was done well.`
-    : `\n当训练执行良好时（配速稳定、心率控制得当、或在同类训练中排名前30%），请给予真诚的表扬和鼓励。例如："执行得很棒——配速控制非常精准！" / "扎实的训练！你的体能明显在提升。" / "保持得很好——这说明你确实在进步。" 避免泛泛的"不错"，要具体指出哪里做得好。`;
-  prompt += en
-    ? `\nEven when pointing out areas for improvement, maintain a supportive, coach-like tone. Frame suggestions as opportunities: "Next time, try..." rather than "You failed to...".`
-    : `\n即使指出需要改进的地方，也要保持支持性的教练口吻。把建议包装成机会："下次可以尝试..." 而不是 "你没有做到..."`;
+    ? `\nLead with the one measured finding that distinguishes this run. Name both windows of a comparison. Keep load separate from execution; do not append encouragement or a forced criticism.`
+    : `\n第一句只写这次最值得记住的一项实测发现。对比必须指明两个区段；完成质量和总负荷分开说，不另加鼓励口号，也不必硬找不足。`;
 
   prompt += en ? `\n\n## Output Format (JSON)` : `\n\n## 输出格式（JSON）`;
 
@@ -1038,23 +1033,23 @@ export function buildProfessionalPrompt(
       ? `\n  "comparisonToAverage": "system-generated, can be empty",`
       : `\n  "comparisonToAverage": "系统生成，可留空",`;
     prompt += en
-      ? `\n  "suggestions": ["post-race recovery tip 1", "avoid intensity workouts immediately", "next race preparation advice"],`
-      : `\n  "suggestions": ["赛后恢复建议1", "避免立即进行强度训练", "下次比赛准备建议"],`;
+      ? `\n  "suggestions": ["At most one adjustment tied to an observed race segment or load; use [] if none."],`
+      : `\n  "suggestions": ["最多一条由实测赛段或负荷触发的调整；没有具体依据请返回空数组。"],`;
   } else {
     prompt += en
-      ? `\n{\n  "summary": "A concise but complete coach summary (35-70 words, 2-3 complete sentences). Cover workout context, the most meaningful outcome, and the main recovery/load implication.",`
-      : `\n{\n  "summary": "简要但完整的教练总结（60-120字，2-3个完整句子）。概括训练背景、最有意义的结果，以及主要恢复/负荷含义。",`;
+      ? `\n{\n  "summary": "Lead with the most meaningful result and its evidence. Add a load implication only when it changes the interpretation.",`
+      : `\n{\n  "summary": "先给最重要的结果和证据；负荷会改变解读时才补充。一句话足够就停止。",`;
     prompt += en
-      ? `\n  "executionSummary": "Directly answer how well the workout was executed in 2 complete sentences: give an overall verdict, one evidence-backed strength, and the main limitation or caution. Do NOT restate workout type, classification confidence, or recognition evidence. For intervals, assess work-rep consistency, recovery contrast, and late-session fade.",`
-      : `\n  "executionSummary": "用2个完整句子直接回答完成得怎么样：先给好/一般/需改进的明确结论，再用数据说明一个做得好的地方和最主要的问题或注意点。禁止复述训练类型、识别置信度或判定依据；间歇训练重点评价快段稳定性、快慢对比和后程是否掉速。",`;
+      ? `\n  "executionSummary": "State the strongest measured result; do not repeat the classification or invent a weakness. For intervals compare work reps, not whole-run pace.",`
+      : `\n  "executionSummary": "先说最强证据支持的结果，不复述分类，不硬找不足；间歇跑比较快段而非全程均配。",`;
     prompt += `\n  "intensity": "${classification.intensity}",`;
     prompt += en ? `\n  "recoveryHours": number,` : `\n  "recoveryHours": 数字,`;
     prompt += en
       ? `\n  "comparisonToAverage": "system-generated, can be empty",`
       : `\n  "comparisonToAverage": "系统生成，可留空",`;
     prompt += en
-      ? `\n  "suggestions": ["actionable tip 1", "actionable tip 2", "actionable tip 3"],`
-      : `\n  "suggestions": ["具体建议1（可操作）", "具体建议2", "具体建议3"],`;
+      ? `\n  "suggestions": ["At most one adjustment: state what observation changes the next decision. Use [] when none."],`
+      : `\n  "suggestions": ["最多一条调整：写明哪项观察改变了下一次的决定；没有就返回空数组。"],`;
   }
 
   prompt += `\n  "paceZoneAnalysis": {`;
@@ -1072,7 +1067,7 @@ export function buildProfessionalPrompt(
     : (en ? `\n  "similarActivitiesInsight": "Based on the historical comparison data provided in the prompt, write an insightful observation about THIS workout's standing. If it ranks top 10%, praise the execution quality. If pace was inconsistent, note that. Do NOT just repeat numbers.",` : `\n  "similarActivitiesInsight": "基于prompt中提供的历史对比数据，写出对本次训练站位的一句有洞察的评价。如果排名前10%，表扬执行质量。如果配速波动大，指出这一点。不要简单重复数字。",`);
   prompt += isTrailRun
     ? (en ? `\n  "nextWorkoutSuggestion": "Suggest rest or easy effort based on post-race soreness and fatigue; do not prescribe a fixed road pace.",` : `\n  "nextWorkoutSuggestion": "结合赛后肌肉酸痛与疲劳安排休息或轻松活动，不要指定固定路跑配速。",`)
-    : (en ? `\n  "nextWorkoutSuggestion": "Give SPECIFIC details: exact distance, pace zone, and 1 recovery tip. Example: 'Easy run 6km @ E pace (5:30/km), focus on relaxed stride and sleep early.'",` : `\n  "nextWorkoutSuggestion": "给出具体方案：精确距离、配速区间、1条恢复注意点。例如'轻松跑6km，E区配速5分30秒，注意放松步频、早睡'。",`);
+    : (en ? `\n  "nextWorkoutSuggestion": "Give one adjustment only if evidence changes the next decision; otherwise return an empty string.",` : `\n  "nextWorkoutSuggestion": "仅在实测证据足以改变下一次安排时给一条建议，否则返回空字符串。",`);
   prompt += en
     ? `\n  "warnings": [${classification.isRace ? '"Ensure adequate recovery after the race"' : ''}]`
     : `\n  "warnings": [${classification.isRace ? '"赛后注意充分恢复"' : ''}]`;
@@ -1101,8 +1096,8 @@ export function buildProfessionalPrompt(
     ? `\n- The deterministic intensity result is ${classification.intensity}. Return exactly this value. A single high-HR kilometer or instantaneous peak may be noted, but must not relabel the whole session without sustained HR or pace evidence.`
     : `\n- 系统确定的综合强度为 ${classification.intensity}，intensity 必须原样返回。单个高心率公里或瞬时峰值可以作为注意点，但没有持续心率或配速证据时，不得据此改判整堂训练。`;
   prompt += en
-    ? `\n- Use a clear execution verdict consistent with one of four levels: right on target, good, some deviation, or needs improvement. Then explain the strongest evidence and the main limitation.`
-    : `\n- executionSummary 的结论统一使用四档语义：到位、良好、有偏差、需改进。先给明确结论，再说明最强证据和主要不足；不要混用“需要注意”“强度高”来替代完成质量结论。`;
+    ? `\n- Lead with evidence, not a grade. If the observations cannot support a verdict, say exactly which comparison is unavailable.`
+    : `\n- 先写事实，不要用评分代替发现。证据不足时指出哪一项比较做不了，不强行评级。`;
   prompt += en
     ? `\n- Do not invent physiology or medical claims. Unless directly measured, never claim autonomic-nervous-system suppression, soft-tissue damage, sleep debt, dehydration, or injury. Do not prescribe icing or cancel all quality sessions from load data alone.`
     : `\n- 禁止臆测生理或医学结论。没有直接数据时，不得声称自主神经受抑制、软组织损伤、睡眠债、脱水或已经受伤；也不得仅凭负荷数据建议冰敷，或取消本周全部质量课。`;
@@ -1134,16 +1129,16 @@ export function buildProfessionalPrompt(
     ? `\n- If you mention confidence in Chinese output, localize it naturally as 高/中等/低 confidence instead of copying raw labels like medium or low.`
     : `\n- 如果在中文输出里提到置信度，必须写成“高/中等/低置信度”，不要直接照抄 medium / low 这类内部标签。`;
   prompt += en
-    ? `\n- In "suggestions", do not mechanically recommend a weekly mileage target. Give one coherent next step: rest/easy movement when cumulative recovery is elevated, or a workout-specific technique/pacing cue when recovery is balanced. Avoid contradictory advice.`
-    : `\n- "suggestions" 中不要机械给周跑量目标。只给一条前后一致的下一步：累计恢复压力高时安排休息/极轻松活动，恢复平衡时再给与本次训练相关的技术或配速提示；禁止互相矛盾的建议。`;
+    ? `\n- In "suggestions", give at most one next step linked to measured pacing or cumulative load. If nothing warrants a change, return []. Do not prescribe weekly mileage by default.`
+    : `\n- "suggestions" 最多给一条能从实测配速或累计负荷推出的下一步。没有值得调整的地方就返回 []，不要机械给周跑量目标。`;
   if (classification.workoutType === 'easy' || classification.workoutType === 'recovery') {
     prompt += en
       ? `\n- For easy/recovery runs, avoid "target pace" language. If there is no PB or qualified M-or-faster sustained block, summarize the whole session through heart-rate control, thermal cost, Relative Effort, consistency, and rolling-load context. Do not manufacture a segment highlight from ordinary easy-zone acceleration.`
       : `\n- 对轻松/恢复跑，避免使用“目标配速”话术。若没有 PB 或达到 M 区及以上的连续质量段，应围绕全程心率控制、热环境成本、Relative Effort、训练连续性与滚动负荷概括本次训练；不要把轻松区间内的普通提速硬造成本次亮点。`;
   }
   prompt += en
-    ? `\n- Each field must be substantive. Keep summary concise (2-3 complete sentences), and keep trainingLoadContext/similarActivitiesInsight/nextWorkoutSuggestion at least 20 words. Empty, cut-off, or one-clause responses are NOT acceptable.`
-    : `\n- 每个字段必须有实质内容。summary 保持简洁（2-3个完整句子），trainingLoadContext/similarActivitiesInsight/nextWorkoutSuggestion 至少20字。空值、截断句或半句话式敷衍 unacceptable。`;
+    ? `\n- Write complete sentences, but do not fill a word quota, repeat a finding in several fields, or invent advice.`
+    : `\n- 句子写完整，不凑字数，不跨字段重复同一发现，不编造建议。`;
   if (estimatedPBs['5k'] > 0) {
     const calculated5k = estimatedPBs['5k'];
     const calculated10k = estimatedPBs['10k'];

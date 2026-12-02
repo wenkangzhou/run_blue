@@ -105,6 +105,35 @@ function getSmoothedPaces(splits: ActivitySplit[]): number[] {
   )));
 }
 
+/** Describe ten-kilometer steps only if the observed phase breaks agree with them.
+ * Keep a short finishing surge outside the last full block. */
+export function getProgressiveTenKmBlocks(
+  activity: Pick<StravaActivity, 'distance' | 'splits_metric'>,
+  assessment: LongRunAssessment
+) {
+  if (assessment.pattern !== 'negative-split' || assessment.analysisMethod !== 'adaptive-phases') return [];
+  const splits = getContinuousKilometerSplits(activity);
+  const count = Math.floor(splits.length / 10);
+  if (count < 3 || count > 4 || splits.length % 10 > 3) return [];
+  const blocks = [];
+  for (let i = 0; i < count; i++) {
+    if (i > 0 && !assessment.phases.some((phase) => Math.abs(phase.startKm - i * 10) < 0.3)) return [];
+    const group = splits.slice(i * 10, i * 10 + 10);
+    const meters = group.reduce((n, s) => n + s.distance, 0);
+    if (Math.abs(meters - 10000) > 100) return [];
+    const seconds = group.reduce((n, s) => n + s.moving_time, 0);
+    const pace = seconds * 1000 / meters;
+    if (blocks.length && blocks[blocks.length - 1].pace - pace < 8) return [];
+    const paces = group.map((s) => s.moving_time * 1000 / s.distance);
+    blocks.push({
+      pace, spread: Math.max(...paces) - Math.min(...paces),
+      hr: group.every((s) => isPositiveFinite(s.average_heartrate))
+        ? Math.round(group.reduce((n, s) => n + s.average_heartrate! * s.moving_time, 0) / seconds) : undefined,
+    });
+  }
+  return blocks;
+}
+
 function buildAdaptiveLongRunPhases(
   splits: ActivitySplit[],
   averagePaceSecondsPerKm: number
@@ -266,6 +295,12 @@ export function formatSustainedEffortDistance(distanceMeters: number): string {
   return Math.abs(distanceKm - roundedKm) <= 0.05
     ? String(roundedKm)
     : distanceKm.toFixed(1);
+}
+
+export function longRunComparisonScope(assessment: LongRunAssessment, locale: string): string {
+  if (!assessment.comparisonWindowKm || !['negative-split', 'fatigue-fade', 'intentional-slowdown', 'slowing-unclear'].includes(assessment.pattern)) return '';
+  const window = formatSustainedEffortDistance(assessment.comparisonWindowKm * 1000);
+  return locale.startsWith('en') ? `Comparing the first and last ${window} km: ` : `对比开头和末尾各 ${window} 公里：`;
 }
 
 function isPositiveFinite(value: number | undefined): value is number {

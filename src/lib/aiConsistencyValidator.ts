@@ -6,6 +6,7 @@ import { getPrimaryPersonalRecord } from './activityAchievements';
 import {
   getKeySustainedEffort,
   getLongRunAssessment,
+  longRunComparisonScope,
   type LongRunAssessment,
 } from './activityHighlights';
 import { formatRaceExecutionSummary, getRaceExecutionAssessment } from './raceExecution';
@@ -126,10 +127,10 @@ function getLongRunFact(
   const tier = assessment.tier === 'very-long-run'
     ? (en ? 'very long run' : '超长距离训练')
     : (en ? 'long run' : '长距离训练');
-  const trendClause = pattern === 'unknown' ? '' : (en ? `; ${trend}` : `；${trend}`);
+  const trendClause = pattern === 'unknown' ? '' : (en ? '; ' : '；') + longRunComparisonScope(assessment, locale) + trend;
   return en
-    ? `This ${distance} km ${tier} carries high total volume even if the pace was easy. ${structure}${trendClause}. Judge load using distance, pace and ${heartRate}.`
-    : `本次 ${distance} 公里属于高总量负荷的${tier}，即使配速处于轻松区，也不能把整堂课评价为轻松。${structure}${trendClause}。总负荷需结合距离、配速，并参考${heartRate}来判断。`;
+    ? `This ${distance} km ${tier} carries high total volume (${heartRate}). ${structure}${trendClause}.`
+    : `本次 ${distance} 公里属于高总量负荷的${tier}，${heartRate}。${structure}${trendClause}。`;
 }
 
 function prioritizeLongRunSummary(
@@ -185,8 +186,8 @@ function getLongRunExecution(
         unknown: '连续分段不足，暂时无法判断长距离执行质量。',
       } as const)[pattern];
   return locale.startsWith('en')
-    ? `${structure}. ${verdict}`
-    : `${structure}。${verdict}`;
+    ? `${structure}. ${longRunComparisonScope(assessment, locale)}${verdict}`
+    : `${structure}。${longRunComparisonScope(assessment, locale)}${verdict}`;
 }
 
 function getUnexplainedHeartRateRise(
@@ -211,13 +212,13 @@ function getExecutionQuality(
   const { activity, classification, paceZones, streamAnalysis } = context;
   const structure = classification.structure;
 
+  if (classification.isTrail || (activity && getTrailDetection(activity).isTrail)) {
+    return activity
+      ? assessTrailExecution(activity, getTrailTerrainSummary(activity, context.streams), context.locale).quality
+      : undefined;
+  }
   if (classification.isRace) {
-    if (classification.isTrail || (activity && getTrailDetection(activity).isTrail)) {
-      return activity
-        ? assessTrailExecution(activity, getTrailTerrainSummary(activity, context.streams), context.locale).quality
-        : undefined;
-    }
-    return activity ? getRaceExecutionAssessment(activity)?.quality ?? 'good' : 'good';
+    return activity ? getRaceExecutionAssessment(activity)?.quality : undefined;
   }
   if (activity && getPrimaryPersonalRecord(activity)) return 'excellent';
 
@@ -508,7 +509,7 @@ export function validateAIAnalysisConsistency(
   const normalizedSummary = normalizeNarrative(analysis.summary || '');
   const racePrioritizedSummary = prioritizeRaceSummary(normalizedSummary, raceExecution, locale);
   if (racePrioritizedSummary !== normalizedSummary) correctedRules.add('race-priority');
-  const prioritizedSummary = prioritizeLongRunSummary(
+  const prioritizedSummary = isTrail ? racePrioritizedSummary : prioritizeLongRunSummary(
     racePrioritizedSummary,
     context.activity,
     classification,

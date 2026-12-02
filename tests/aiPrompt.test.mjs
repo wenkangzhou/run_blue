@@ -426,7 +426,7 @@ test('buildProfessionalPrompt explains alternating reps and separates execution 
   assert.match(prompt, /禁止出现“被识别为\/判定为\/置信度”/);
   assert.match(prompt, /强度与完成质量必须分开表达/);
   assert.match(prompt, /轻松强度可以完成得很到位，高强度也可以完成得很到位/);
-  assert.match(prompt, /到位、良好、有偏差、需改进/);
+  assert.match(prompt, /不要用评分代替发现/);
 });
 
 test('buildProfessionalPrompt keeps ordinary long runs from becoming default M-pace workouts', () => {
@@ -515,10 +515,10 @@ test('buildProfessionalPrompt asks for a concise complete summary', () => {
     'zh'
   );
 
-  assert.match(prompt, /简要但完整的教练总结/);
-  assert.match(prompt, /60-120字/);
-  assert.match(prompt, /2-3个完整句子/);
-  assert.doesNotMatch(prompt, /80-200字/);
+  assert.match(prompt, /先给最重要的结果和证据/);
+  assert.match(prompt, /一句话足够就停止/);
+  assert.match(prompt, /没有就返回空数组/);
+  assert.doesNotMatch(prompt, /至少20字|60-120字|80-200字/);
 });
 
 test('buildProfessionalPrompt tells the model not to overstate nearest-zone hints', () => {

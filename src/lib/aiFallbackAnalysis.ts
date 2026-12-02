@@ -4,7 +4,7 @@ import type { ActivityClassification, TrainingProfile } from './trainingAnalysis
 import { formatPace, getWorkoutTypeLabel } from './trainingAnalysis';
 import { buildAccurateComparison } from './aiComparison';
 import { buildActivityWeatherContext, getThermalContext } from './weather';
-import { getLongRunAssessment, type LongRunAssessment } from './activityHighlights';
+import { getLongRunAssessment, longRunComparisonScope, type LongRunAssessment } from './activityHighlights';
 import { formatRaceExecutionSummary, getRaceExecutionAssessment } from './raceExecution';
 import { assessTrailExecution, getTrailDetection, getTrailTerrainSummary } from './trailAnalysis';
 
@@ -165,8 +165,8 @@ export function buildExecutionSummary(
           unknown: '连续分段证据不足，暂时无法核验配速结构。',
         } as const)[pattern];
     return en
-      ? `${structureText}. ${verdict}`
-      : `${structureText}。${verdict}`;
+      ? `${structureText}. ${longRunComparisonScope(assessment, locale)}${verdict}`
+      : `${structureText}。${longRunComparisonScope(assessment, locale)}${verdict}`;
   }
 
   if (classification.workoutType === 'easy' || classification.workoutType === 'recovery') {
@@ -321,22 +321,6 @@ export function generateFallbackAnalysis(
   // Build comparison text based on accurate data
   const comparisonText = fallbackComparison?.comparisonToAverage || (en ? 'No historical comparison data yet' : '暂无历史对比数据');
 
-  // Add encouragement based on performance
-  const encouragement = (() => {
-    if (fallbackComparison?.similarActivitiesInsight?.includes('top 10%') || fallbackComparison?.similarActivitiesInsight?.includes('超过 90%')) {
-      return en
-        ? " 💪 This was a standout session — excellent execution!"
-        : " 💪 这是一次出色的训练——执行得非常棒！";
-    }
-    if (fallbackComparison?.similarActivitiesInsight?.includes('improving') || fallbackComparison?.similarActivitiesInsight?.includes('进步')) {
-      return en
-        ? " 📈 Nice progress — you're clearly building fitness!"
-        : " 📈 进步明显——你的体能正在稳步提升！";
-    }
-    return en
-      ? " 👍 Solid workout — consistency is key!"
-      : " 👍 扎实的训练——坚持就是胜利！";
-  })();
   const weatherNote = weather.hasWeather && weather.thermalSeverity !== 'neutral'
     ? (en
       ? ` Weather context: ${thermalContext.label}; treat pace and HR with that thermal cost in mind.`
@@ -378,8 +362,8 @@ export function generateFallbackAnalysis(
     ? `This ${distanceKm} km run averaged ${paceStr}/km${activity.average_heartrate ? ` at ${Math.round(activity.average_heartrate)} bpm` : ''}${relativeEffort !== null && relativeEffort !== undefined ? ` with Relative Effort ${relativeEffort}` : ''}. ${weatherDetails ? `In ${weatherDetails}, ` : ''}it remained a low-intensity aerobic session${consecutiveRunDays ? ` on running day ${consecutiveRunDays} in a row` : ''}; its value came from steady endurance work, not an isolated faster split.`
     : `本次 ${distanceKm} 公里平均配速 ${paceStr}/km${activity.average_heartrate ? `、平均心率 ${Math.round(activity.average_heartrate)} bpm` : ''}${relativeEffort !== null && relativeEffort !== undefined ? `、Relative Effort ${relativeEffort}` : ''}。${weatherDetails ? `在${weatherDetails}下，` : ''}整体仍是一堂低强度有氧训练${consecutiveRunDays ? `，也是连续第 ${consecutiveRunDays} 天跑步` : ''}；训练价值在稳定积累耐力，而不是局部分段提速。`;
   const standardSummary = en
-    ? `${workoutTypeLabel} completed: ${distanceKm}km at ${paceStr}/km, broadly in the ${zoneDesc}.${weatherNote}${controlledSessionFact}${cumulativeRecoveryFact}${encouragement}`
-    : `本次完成${workoutTypeLabel}，距离${distanceKm}km，配速${paceStr}/km，整体落在${zoneDesc}。${weatherNote}${controlledSessionFact}${cumulativeRecoveryFact}${encouragement}`;
+    ? `${workoutTypeLabel} completed: ${distanceKm}km at ${paceStr}/km, broadly in the ${zoneDesc}.${weatherNote}${controlledSessionFact}${cumulativeRecoveryFact}`
+    : `本次完成${workoutTypeLabel}，距离${distanceKm}km，配速${paceStr}/km，整体落在${zoneDesc}。${weatherNote}${controlledSessionFact}${cumulativeRecoveryFact}`;
 
   return {
     summary: isLowIntensity ? lowIntensitySummary : standardSummary,

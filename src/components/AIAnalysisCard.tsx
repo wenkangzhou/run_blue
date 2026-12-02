@@ -8,9 +8,10 @@ import {
   Activity, AlertTriangle, ChevronRight, Trophy, Radar,
   ArrowRight, ShieldCheck,
 } from 'lucide-react';
-import { getWorkoutTypeLabel, type ActivityClassification } from '@/lib/trainingAnalysis';
+import { getWorkoutTypeLabel } from '@/lib/trainingAnalysis';
 import { getTrainingStressEvidenceLabel } from '@/lib/trainingStressEvidence';
 import { useAIAnalysis } from '@/hooks/useAIAnalysis';
+import { getActivityTakeaway } from '@/lib/activityTakeaway';
 
 interface AIAnalysisCardProps {
   activity: StravaActivity;
@@ -46,78 +47,6 @@ const lthrZoneDisplay: Record<string, { label: string; color: string; bg: string
   z1: { label: 'Z1 恢复', color: 'text-slate-500', bg: 'bg-slate-400' },
 };
 
-function getAppropriatePaceProLabel(workoutType: ActivityClassification['workoutType'] | undefined): string {
-  switch (workoutType) {
-    case 'easy':
-    case 'recovery':
-      return '低强度范围匹配';
-    case 'progression':
-      return '渐进节奏清晰';
-    case 'long-run':
-      return '耐力节奏稳定';
-    case 'workout':
-      return '训练结构可辨';
-    case 'interval':
-    case 'fartlek':
-      return '重复段强度匹配';
-    case 'threshold':
-    case 'tempo':
-      return '强度区间匹配';
-    case 'hill':
-      return '爬升强度匹配';
-    case 'treadmill':
-      return '配速控制稳定';
-    case 'race':
-      return '比赛配速匹配';
-    default:
-      return '配速区间匹配';
-  }
-}
-
-function compactSummary(text: string, maxSentences = 1, maxChars = 88): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maxChars) return normalized;
-
-  const [dashLead, ...dashRest] = normalized.split(/——|--/);
-  const dashTail = dashRest.join(' ').trim();
-  const leadSentence = closeSentence(dashLead ?? '');
-  const remainingChars = maxChars - leadSentence.length;
-  if (dashTail && leadSentence.length >= 8 && remainingChars >= 24) {
-    return `${leadSentence}${compactNaturalSentence(dashTail, 1, remainingChars)}`;
-  }
-
-  return compactNaturalSentence(normalized, maxSentences, maxChars);
-}
-
-function compactNaturalSentence(text: string, maxSentences: number, maxChars: number): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maxChars) return normalized;
-
-  const sentences = normalized.match(/[^。！？!?]+[。！？!?]?/g)?.map((part) => part.trim()).filter(Boolean) ?? [];
-  const bySentence = sentences.slice(0, maxSentences).join('');
-  const candidate = bySentence || normalized;
-
-  if (candidate.length <= maxChars) return candidate;
-  const clipped = candidate.slice(0, maxChars).trim();
-  const splitIndex = Math.max(
-    clipped.lastIndexOf('，'),
-    clipped.lastIndexOf('；'),
-    clipped.lastIndexOf('、'),
-    clipped.lastIndexOf(','),
-    clipped.lastIndexOf(';')
-  );
-  if (splitIndex > maxChars * 0.45) {
-    return closeSentence(clipped.slice(0, splitIndex));
-  }
-
-  return closeSentence(clipped);
-}
-
-function closeSentence(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) return trimmed;
-  return /[。！？!?.]$/.test(trimmed) ? trimmed : `${trimmed}。`;
-}
 
 export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysisCardProps) {
   const { t, i18n } = useTranslation();
@@ -147,9 +76,10 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
   const intensity = analysis?.intensity
     ? { ...intensityColors[analysis.intensity], label: t(`aiAnalysis.${analysis.intensity}`) }
     : null;
-  const executionQualityLevel = classification?.isTrail && !analysis?.executionQuality
-    ? 'unknown'
-    : analysis?.executionQuality ?? 'good';
+  const takeaway = useMemo(() => analysis
+    ? getActivityTakeaway(activity, analysis, classification, i18n.language, streamAnalysis, trainingStats?.paceZones?.marathon.max)
+    : null, [activity, analysis, classification, i18n.language, streamAnalysis, trainingStats]);
+  const executionQualityLevel = takeaway?.quality ?? 'unknown';
   const executionQualityDisplay = {
     excellent: {
       label: t('aiAnalysis.executionQualityExcellent', '到位'),
@@ -385,80 +315,6 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
 
   const structureSummary = formatStructureSummary();
   const lowIntensityExecution = getLowIntensityExecution();
-  const lowIntensityLooksControlled =
-    lowIntensityExecution?.level === 'excellent' ||
-    lowIntensityExecution?.level === 'controlled';
-  const pacePatternExplainsHRDrift =
-    streamAnalysis?.pacePattern === 'interval' ||
-    streamAnalysis?.pacePattern === 'progression' ||
-    streamAnalysis?.pacePattern === 'warmup-cooldown';
-
-  // Coach verdict: structured evaluation
-  const verdict = useMemo(() => {
-    if (!analysis || !classification) return null;
-
-    // 1. Training type
-    const type = workoutTypeLabel;
-
-    // 2. Execution quality stays independent from intensity and recovery warnings.
-    const effect = executionQualityLevel;
-    const effectLabel = executionQualityDisplay.label;
-
-    // 3. Pros & cons
-    const pros: string[] = [];
-    const cons: string[] = [];
-
-    // From pace zone appropriateness
-    if (!classification.isTrail && analysis.paceZoneAnalysis?.appropriateness === 'appropriate') {
-      pros.push(getAppropriatePaceProLabel(classification.workoutType));
-    } else if (analysis.paceZoneAnalysis?.appropriateness === 'too-fast') {
-      cons.push('配速偏快，负荷偏高');
-    } else if (analysis.paceZoneAnalysis?.appropriateness === 'too-slow') {
-      pros.push('配速保守，恢复充分');
-    }
-
-    // From stream analysis
-    if (!classification.isTrail && streamAnalysis?.hasHRDrift && !pacePatternExplainsHRDrift && !lowIntensityLooksControlled) {
-      cons.push(`后程心率上升 ${Math.round(streamAnalysis.avgHRDrift)} bpm，需要留意疲劳或补给`);
-    } else if (!classification.isTrail && streamAnalysis?.avgHRDrift && streamAnalysis.avgHRDrift > 5) {
-      if (pacePatternExplainsHRDrift) {
-        pros.push('心率变化与训练结构匹配');
-      } else if (!lowIntensityLooksControlled) {
-        cons.push(`后程心率小幅上升 ${Math.round(streamAnalysis.avgHRDrift)} bpm`);
-      }
-    } else if (!classification.isTrail && streamAnalysis?.avgHRDrift !== undefined && streamAnalysis.avgHRDrift <= 5) {
-      pros.push('心率控制稳定');
-    }
-
-    // From low intensity execution
-    if (lowIntensityExecution) {
-      if (lowIntensityExecution.level === 'excellent') {
-        pros.push('低强度执行到位');
-      } else if (lowIntensityExecution.level === 'controlled') {
-        pros.push('低强度控制良好');
-      } else if (lowIntensityExecution.level === 'caution') {
-        cons.push('低强度负荷偏高');
-      }
-    }
-
-    // From comparison
-    if (analysis.comparisonToAverage && !comparisonIsReferenceOnly) {
-      const isFaster = analysis.comparisonToAverage.includes('快') || analysis.comparisonToAverage.includes('faster');
-      if (isFaster) {
-        pros.push('比同类训练更快');
-      }
-    }
-
-    // 4. Advice
-    const advice: string[] = [];
-    if (analysis.suggestions && analysis.suggestions.length > 0) {
-      advice.push(...analysis.suggestions.slice(0, 2));
-    } else if (analysis.nextWorkoutSuggestion) {
-      advice.push(analysis.nextWorkoutSuggestion);
-    }
-
-    return { type, effect, effectLabel, pros, cons, advice };
-  }, [analysis, classification, workoutTypeLabel, streamAnalysis, lowIntensityExecution, lowIntensityLooksControlled, comparisonIsReferenceOnly, pacePatternExplainsHRDrift, executionQualityLevel, executionQualityDisplay.label]);
 
   const effectStyles: Record<string, { color: string; bg: string; border: string }> = {
     excellent: { color: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-900/15', border: 'border-emerald-400' },
@@ -479,32 +335,10 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
   const zone = classification?.isTrail
     ? { label: t('aiAnalysis.trailPaceZone', '不适用'), color: 'text-zinc-500' }
     : { label: zoneLabel, color: zoneColors[zoneKey] || zoneColors.E };
-  const briefAdvice = (() => {
-    if (!analysis || !verdict) return [];
-    const candidates = [
-      ...verdict.advice,
-      analysis.nextWorkoutSuggestion,
-      ...analysis.suggestions,
-    ].filter((item): item is string => Boolean(item?.trim()));
-    return Array.from(new Set(candidates)).slice(0, 1).map((item) => compactSummary(item, 1, 56));
-  })();
   const quickTrainingType = [
-    verdict?.type || workoutTypeLabel || t('aiAnalysis.workoutRead', '训练识别'),
+    workoutTypeLabel || t('aiAnalysis.workoutRead', '训练识别'),
     structureSummary,
   ].filter(Boolean).join(' · ');
-  const fallbackExecution = [
-    verdict?.effectLabel,
-    verdict?.pros[0],
-    verdict?.cons[0],
-  ].filter(Boolean).join('；');
-  const quickExecution = analysis?.executionSummary
-    ? classification?.isTrail
-      ? analysis.executionSummary
-      : compactNaturalSentence(analysis.executionSummary, 2, 148)
-    : closeSentence(fallbackExecution) || t('aiAnalysis.waitingForConclusion', '正在整理本次训练完成情况');
-  const quickNextStep = briefAdvice[0]
-    || compactSummary(analysis?.nextWorkoutSuggestion || '', 1, 64)
-    || t('aiAnalysis.recoverByFeel', '根据疲劳反馈安排恢复，再进入下一次训练。');
 
   return (
     <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -648,22 +482,25 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
               </div>
             )}
 
-            <div className={`rounded-lg border p-4 ${verdict ? `${effectStyles[verdict.effect].border} ${effectStyles[verdict.effect].bg}` : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-800/60'}`}>
+            <div className={`rounded-lg border p-4 ${effectStyles[executionQualityLevel].border} ${effectStyles[executionQualityLevel].bg}`}>
               <div className="overflow-hidden rounded-md border border-white/70 bg-white/70 dark:border-zinc-800 dark:bg-zinc-950/30">
                 <AIKeyTakeawayRow
-                  label={t('aiAnalysis.quickTrainingType', '这是什么训练')}
-                  value={quickTrainingType}
-                />
-                <AIKeyTakeawayRow
                   label={t('aiAnalysis.quickExecution', '完成得怎么样')}
-                  value={quickExecution}
+                  value={takeaway?.headline ?? analysis.summary}
                   status={executionQualityDisplay}
                 />
                 <AIKeyTakeawayRow
-                  label={t('aiAnalysis.quickNextStep', '接下来做什么')}
-                  value={quickNextStep}
-                  isLast
+                  label={t('aiAnalysis.quickTrainingType', '这是什么训练')}
+                  value={quickTrainingType}
+                  isLast={!takeaway?.nextStep}
                 />
+                {takeaway?.nextStep && (
+                  <AIKeyTakeawayRow
+                    label={t('aiAnalysis.quickNextStep', '接下来做什么')}
+                    value={takeaway.nextStep}
+                    isLast
+                  />
+                )}
               </div>
 
               <div className="mt-3 grid grid-cols-3 gap-1.5">
