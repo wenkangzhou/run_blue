@@ -3,11 +3,14 @@ import type { AIAnalysis } from './aiTypes';
 import type { StreamAnalysis } from './streamAnalysis';
 import { formatPace, formatTime, type ActivityClassification } from './trainingAnalysis';
 import { getPrimaryPersonalRecord } from './activityAchievements';
+import { getRaceExecutionAssessment, roadRaceRecap } from './raceExecution';
 import { formatSustainedEffortDistance as km, getLongRunAssessment, getProgressiveTenKmBlocks, getKeySustainedEffort } from './activityHighlights';
 
 interface Takeaway {
   headline: string;
   nextStep?: string;
+  achievement?: string;
+  review?: string;
   quality?: AIAnalysis['executionQuality'];
 }
 
@@ -34,17 +37,15 @@ export function getActivityTakeaway(
   // These summaries have already been checked against the terrain, not road pace.
   if (classification?.isTrail) return { ...base, headline: analysis.executionSummary || analysis.summary };
 
+  if (classification?.isRace) {
+    const { headline, achievement, review } = roadRaceRecap(activity, getRaceExecutionAssessment(activity), locale);
+    return { headline, achievement, review };
+  }
   const record = getPrimaryPersonalRecord(activity);
   if (record) {
     const time = formatTime(Math.round(record.elapsedTimeSeconds));
     return { ...base, headline: en ? `New ${record.name} personal best: ${time} during this ${dist} km run.`
       : `这次 ${dist} 公里跑刷新了 ${record.name} 个人最佳：${time}。` };
-  }
-  if (classification?.isRace) {
-    if (!analysis.executionQuality) return { ...base, headline: en
-      ? `${dist} km raced${hrFact}; split coverage is insufficient to compare the two halves.`
-      : `比赛记录 ${dist} 公里${hrFact}，现有分段不足以比较前后半程。` };
-    return { ...base, headline: analysis.executionSummary || analysis.summary };
   }
 
   const long = getLongRunAssessment(activity);

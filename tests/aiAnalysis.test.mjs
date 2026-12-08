@@ -280,7 +280,7 @@ test('race negative split is always recognized as excellent execution', () => {
   assert.match(formatRaceExecutionSummary(assessment, 'zh'), /非常出色/);
 });
 
-test('race that opens far above average and slows with high HR is identified as a bonk', () => {
+test('a large positive split and steady HR describe a slowdown, not its cause', () => {
   const splits = Array.from({ length: 42 }, (_, index) => {
     const firstHalf = index < 21;
     const pace = firstHalf ? 280 : 340;
@@ -298,11 +298,12 @@ test('race that opens far above average and slows with high HR is identified as 
     moving_time: splits.reduce((sum, split) => sum + split.moving_time, 0),
     splits_metric: splits,
   }));
-  assert.equal(assessment.pattern, 'likely-bonk');
+  assert.equal(assessment.pattern, 'marked-late-fade');
   assert.equal(assessment.quality, 'poor');
-  assert.equal(assessment.startedTooFast, true);
-  assert.match(formatRaceExecutionSummary(assessment, 'zh'), /前段跑得过快/);
-  assert.match(formatRaceExecutionSummary(assessment, 'zh'), /高度疑似跑崩/);
+  const summary = formatRaceExecutionSummary(assessment, 'zh');
+  assert.match(summary, /后半程比前半程多用 21:00/);
+  assert.match(summary, /160 → 162 bpm/);
+  assert.doesNotMatch(summary, /跑崩|撞墙|前段跑得过快|糖原/);
 });
 
 test('race slowdown without heart-rate evidence is not overclaimed as a bonk', () => {
@@ -321,9 +322,9 @@ test('race slowdown without heart-rate evidence is not overclaimed as a bonk', (
     moving_time: splits.reduce((sum, split) => sum + split.moving_time, 0),
     splits_metric: splits,
   }));
-  assert.equal(assessment.pattern, 'late-fade');
+  assert.equal(assessment.pattern, 'marked-late-fade');
   assert.doesNotMatch(formatRaceExecutionSummary(assessment, 'zh'), /高度疑似跑崩/);
-  assert.match(formatRaceExecutionSummary(assessment, 'zh'), /不能直接定性为跑崩/);
+  assert.match(formatRaceExecutionSummary(assessment, 'zh'), /缺少可比的分段心率/);
 });
 
 test('an isolated very slow race kilometer followed by recovery is called out separately', () => {
@@ -347,10 +348,8 @@ test('an isolated very slow race kilometer followed by recovery is called out se
   assert.equal(assessment.anomalies[0].recoveredAfterward, true);
   const summary = formatRaceExecutionSummary(assessment, 'zh');
   assert.match(summary, /第 8 公里/);
-  assert.match(summary, /随后能够恢复配速/);
-  assert.match(summary, /这一点值得肯定/);
-  assert.match(summary, /停走、抽筋或撞墙/);
-  assert.match(summary, /而不是持续性掉速/);
+  assert.match(summary, /随后恢复配速/);
+  assert.doesNotMatch(summary, /抽筋|撞墙/);
   assert.doesNotMatch(summary, /高度疑似跑崩/);
 });
 
@@ -1351,7 +1350,7 @@ test('generateFallbackAnalysis handles marathon race recovery conservatively', (
   assert.equal(result.isFallback, true);
   assert.equal(result.intensity, 'extreme');
   assert.equal(result.recoveryHours, 168);
-  assert.match(result.summary, /马拉松完赛/);
+  assert.match(result.summary, /缺少完整分段/);
   assert.match(result.executionSummary, /缺少完整分段/);
   assert.ok(result.warnings.length > 0);
 });

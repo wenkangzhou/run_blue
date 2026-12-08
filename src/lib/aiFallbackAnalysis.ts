@@ -5,7 +5,7 @@ import { formatPace, getWorkoutTypeLabel } from './trainingAnalysis';
 import { buildAccurateComparison } from './aiComparison';
 import { buildActivityWeatherContext, getThermalContext } from './weather';
 import { getLongRunAssessment, longRunComparisonScope, type LongRunAssessment } from './activityHighlights';
-import { formatRaceExecutionSummary, getRaceExecutionAssessment } from './raceExecution';
+import { roadRaceRecap, getRaceExecutionAssessment } from './raceExecution';
 import { assessTrailExecution, getTrailDetection, getTrailTerrainSummary } from './trailAnalysis';
 
 function getZoneDescription(
@@ -231,20 +231,14 @@ export function generateFallbackAnalysis(
       };
     }
     const raceAssessment = getRaceExecutionAssessment(activity);
-    const raceExecution = raceAssessment
-      ? formatRaceExecutionSummary(raceAssessment, locale)
-      : (en
-          ? 'Detailed splits are unavailable, so pacing execution cannot be assessed reliably.'
-          : '缺少完整分段，暂时无法可靠评价比赛配速执行。');
+    const recap = roadRaceRecap(activity, raceAssessment, locale);
     return {
-      summary: en
-        ? `${classification.raceType || 'Race'} completed at ${paceStr}/km. ${raceExecution}`
-        : `${classification.raceType || '比赛'}完赛，均配 ${paceStr}/km。${raceExecution}`,
-      executionSummary: raceExecution,
-      executionQuality: raceAssessment?.quality ?? 'good',
+      summary: recap.summary,
+      executionSummary: recap.headline,
+      executionQuality: raceAssessment?.quality,
       intensity: 'extreme',
       recoveryHours: activity.distance > 40000 ? 168 : 48,
-      comparisonToAverage: fallbackComparison?.comparisonToAverage || (en ? 'Excellent race performance' : '比赛表现优异'),
+      comparisonToAverage: fallbackComparison?.comparisonToAverage || (en ? 'No comparable race data.' : '暂无可比的比赛数据。'),
       suggestions: en
         ? [
             'Avoid high-intensity activities within 24 hours post-race.',

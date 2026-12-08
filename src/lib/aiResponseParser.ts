@@ -750,7 +750,7 @@ export function normalizeAIAnalysisForDisplay(
   const recoveryFirstSuggestion = getRecoveryFirstSuggestion(classification, locale);
 
   const summary = getLoadAdjustedSummary(
-    isTrail ? normalizeForDisplay(analysis.summary || '') :
+    isTrail || classification.isRace ? normalizeForDisplay(analysis.summary || '') :
     ensurePrioritySummary(
       normalizeUnsupportedQualitySegmentSummary(
         normalizeForDisplay(analysis.summary || ''),
@@ -897,7 +897,7 @@ export function parseAIResponse(
     : null;
   const normalizeForDisplay = (text: string) => normalizeAnalysisText(text, activity, classification, locale);
   const normalizedSummary = getLoadAdjustedSummary(
-    isTrail ? normalizeForDisplay(result.summary || '训练分析完成') :
+    isTrail || classification.isRace ? normalizeForDisplay(result.summary || '') :
     ensurePrioritySummary(
       normalizeUnsupportedQualitySegmentSummary(
         normalizeForDisplay(result.summary || '训练分析完成'),

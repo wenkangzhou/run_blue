@@ -320,21 +320,19 @@ export function buildProfessionalPrompt(
       'controlled-positive-split': '控制良好的正分割',
       'isolated-disruption': '局部中断后恢复',
       'late-fade': '后程明显掉速',
-      'likely-bonk': '高度疑似跑崩',
+      'marked-late-fade': '后半程明显慢于前半程，原因未确定',
       unknown: '证据不足',
     } as const)[raceAssessment.pattern];
     prompt += en
       ? `\n- RACE SPLIT: first half ${formatTime(Math.round(raceAssessment.firstHalfTimeSeconds))} at ${formatPace(raceAssessment.firstHalfPaceSecondsPerKm)}/km; second half ${formatTime(Math.round(raceAssessment.secondHalfTimeSeconds))} at ${formatPace(raceAssessment.secondHalfPaceSecondsPerKm)}/km; difference ${raceAssessment.splitDifferenceSeconds >= 0 ? '+' : '-'}${formatTime(Math.round(Math.abs(raceAssessment.splitDifferenceSeconds)))}; verdict ${raceAssessment.pattern}.`
       : `\n- 比赛前后半程：前半程 ${formatTime(Math.round(raceAssessment.firstHalfTimeSeconds))}（${formatPace(raceAssessment.firstHalfPaceSecondsPerKm)}/km），后半程 ${formatTime(Math.round(raceAssessment.secondHalfTimeSeconds))}（${formatPace(raceAssessment.secondHalfPaceSecondsPerKm)}/km），后半程相对前半程 ${raceAssessment.splitDifferenceSeconds >= 0 ? '慢' : '快'} ${formatTime(Math.round(Math.abs(raceAssessment.splitDifferenceSeconds)))}；系统判定为${racePatternLabel}。`;
-    if (raceAssessment.startedTooFast) {
-      prompt += en
-        ? `\n- The first-half pace was ${Math.round(raceAssessment.firstHalfFasterThanAverageSecondsPerKm)}s/km faster than the overall average, evidence that the opening was too aggressive.`
-        : `\n- 前半程配速比全程均配快 ${Math.round(raceAssessment.firstHalfFasterThanAverageSecondsPerKm)} 秒/公里，说明前段配速明显过快。`;
-    }
+    prompt += en
+      ? '\n- Compare equal halves of the recorded distance using moving time, not official splits. Training E pace and the overall average are not race targets. A slowdown does not establish poor strategy, glycogen depletion, or a fueling mistake.'
+      : '\n- 比较的是记录距离的前后两半及移动用时，不是官方计时。训练 E 区和全程均配都不是比赛目标。不能由掉速推断策略失控、糖原耗竭或补给失误。';
     raceAssessment.anomalies.forEach((anomaly) => {
       prompt += en
-        ? `\n- Kilometer ${anomaly.kilometer} was ${Math.round(anomaly.slowerThanAverageSecondsPerKm)}s/km slower than average${anomaly.recoveredAfterward ? ', then pace recovered: treat it as an isolated stop/walk, cramp or wall episode, not a continuous fade' : ''}.`
-        : `\n- 第 ${anomaly.kilometer} 公里比均配慢 ${Math.round(anomaly.slowerThanAverageSecondsPerKm)} 秒/公里${anomaly.recoveredAfterward ? '，随后配速恢复：应视为可能的停走、抽筋或撞墙短暂中断，而不是持续性掉速' : ''}。`;
+        ? `\n- Kilometer ${anomaly.kilometer} was ${Math.round(anomaly.slowerThanAverageSecondsPerKm)}s/km slower than average${anomaly.recoveredAfterward ? ', then pace recovered; the reason is unknown' : ''}.`
+        : `\n- 第 ${anomaly.kilometer} 公里比均配慢 ${Math.round(anomaly.slowerThanAverageSecondsPerKm)} 秒/公里${anomaly.recoveredAfterward ? '，随后配速恢复，原因未知' : ''}。`;
     });
   }
   if (!classification.isRace && !isTrailRun && activity.distance >= 20_000 && longRunAssessment) {
@@ -701,7 +699,10 @@ export function buildProfessionalPrompt(
         ? `\n- ${record.name}: ${formatTime(record.elapsedTimeSeconds)} (PR rank 1)`
         : `\n- ${record.name}: ${formatTime(record.elapsedTimeSeconds)}（个人最佳，第1名）`;
     });
-    prompt += en
+    if (classification.isRace) prompt += en
+      ? '\n- Lead with the whole race, then report the best effort once as a separate achievement.'
+      : '\n- 先复盘整场比赛的走势，再将分段 PB 作为独立成绩写一次，不要用它代替比赛结论。';
+    else prompt += en
       ? `\n- CRITICAL FACT: This activity set a personal record. Mention the most meaningful PR explicitly in the first two summary sentences and evaluate what enabled it. Do not bury it in evidence or replace it with a generic workout template.`
       : `\n- 关键事实：本次明确刷新了个人最佳。summary 前两句必须直接写出最重要的 PB 及成绩，并评价这次突破的执行价值；禁止把它埋在依据里，或只输出泛化训练模板。`;
     if (hasMeaningfulHeat) {
@@ -915,8 +916,8 @@ export function buildProfessionalPrompt(
         ? `\n6. Race execution is the main conclusion. A negative split is excellent. Nearly even halves are excellent. For a marathon, a second half up to about 5 minutes slower can still be an excellent controlled finish. Larger fade must be explained from first-half pace versus overall average and HR, not from a generic template.`
         : `\n6. “完成得怎么样”必须以比赛执行为主结论：负分割应明确表扬；前后半程近似均速应明确表扬；全马后半程只慢约 5 分钟仍属于非常出色的控制。更大的掉速必须结合前半程相对均配是否过快及心率变化解释，禁止套用长距离训练模板。`;
       prompt += en
-        ? `\n7. If one kilometer is 2-3 minutes slower than average and later pace recovers, call out that isolated disruption separately. It may reflect stopping, walking, cramp or hitting the wall, but do not invent the exact cause.`
-        : `\n7. 如果某一公里比均配慢 2–3 分钟，而后续重新提速，必须单独指出这个中断点；它可能是停走、抽筋或撞墙，但不得臆断具体原因，也不要误写成全程持续跑崩。`;
+        ? `\n7. If pace recovered after an isolated slow kilometer, name the split and the recovery. Do not infer a cause.`
+        : `\n7. 单公里明显变慢而后重新提速时，指出是哪一公里、之后有无恢复，不要把它解释为全程掉速或猜测生理原因。`;
     }
     if (isTrailRun) {
       prompt += en
@@ -1026,7 +1027,7 @@ export function buildProfessionalPrompt(
           : `\n  "executionSummary": "用实际数据评价这场越野赛：指出关键爬升公里、前后段估算等强配速及心率变化；若这些数据不足，明确说明不能评定执行质量，禁止只说应该参考哪些指标。",`)
       : (en
           ? `\n  "executionSummary": "Evaluate race execution with split evidence and a specific strength or limitation.",`
-          : `\n  "executionSummary": "结合比赛分段，具体说明完成质量、一个优势和一个主要问题。",`);
+          : `\n  "executionSummary": "先用前后半程或关键赛段说清比赛走势；说明可比的心率变化，没有证据就不判断原因。",`);
     prompt += `\n  "intensity": "extreme",`;
     prompt += `\n  "recoveryHours": ${activity.distance > 40000 ? 168 : 48},`;
     prompt += en
@@ -1104,23 +1105,23 @@ export function buildProfessionalPrompt(
   prompt += en
     ? `\n- Unless the activity data explicitly contains a planned workout target, say "reference pace" or "estimated zone" instead of "target pace".`
     : `\n- 除非活动数据明确包含计划训练目标，否则不要写“目标配速”，应写“参考配速”或“能力估算区间”。`;
-  if (!isTrailRun) prompt += en
+  if (!classification.isRace && !isTrailRun) prompt += en
     ? `\n- Do not call a segment a key quality block merely because it is faster than the whole-run average. Its average must reach the athlete's marathon-zone ceiling (${formatPace(marathonPaceCeiling)}/km) or faster, and at least 80% of its distance must independently meet that ceiling. Otherwise it is easy-pace variation or an average distorted by isolated surges, not evidence of speed endurance or a quality workout. PBs remain a separate highest-priority fact.`
     : `\n- 禁止仅因某一段比全程均配快，就称其为核心质量段。除了区间均配须达到个人 M 区慢端（${formatPace(marathonPaceCeiling)}/km）或更快，至少 80% 的区间距离也必须各自达到该门槛；否则只能视为轻松配速内的节奏变化，或被个别短促加速拉快的平均值，不能据此表扬速度耐力或质量课执行。明确 PB 仍是独立的最高优先级事实。`;
   prompt += en
     ? `\n- If confidence is low or evidence is missing, you MUST say so directly in the summary instead of writing overconfident prose.`
     : `\n- 如果识别置信度较低或关键证据缺失，必须在 summary 中直接说明，不要用很笃定的口吻掩盖不确定性。`;
-  if (personalRecords.length > 0) {
+  if (!classification.isRace && personalRecords.length > 0) {
     prompt += en
       ? `\n- A personal record is the highest-priority outcome fact for this activity. The summary must name it before generic workout classification, load, or recovery commentary.`
       : `\n- 个人最佳是本次活动最高优先级的结果事实。summary 必须先点名 PB，再展开训练类型、负荷和恢复判断。`;
   }
-  if (keySustainedEffort && !isTrailRun) {
+  if (keySustainedEffort && !isTrailRun && !classification.isRace) {
     prompt += en
       ? `\n- The key sustained segment is a priority outcome fact. Mention its distance, moving time or pace, and coaching significance before generic load commentary.`
       : `\n- 核心连续质量段属于优先级很高的结果事实。必须先写出距离、移动用时或配速及其训练意义，再展开泛化负荷提示。`;
   }
-  if (personalRecords.length > 0 || keySustainedEffort) {
+  if (!classification.isRace && (personalRecords.length > 0 || keySustainedEffort)) {
     prompt += en
       ? `\n- Carry this priority outcome into executionSummary as the main evidence of what was done well; do not bury it under classification wording.`
       : `\n- executionSummary 也必须把这项优先结果作为“完成得好在哪里”的核心证据，不能被训练分类话术盖过去。`;

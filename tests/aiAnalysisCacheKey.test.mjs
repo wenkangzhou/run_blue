@@ -113,13 +113,13 @@ function makeCacheInput(overrides = {}) {
   };
 }
 
-test('builds stable v47 keys for identical AI analysis inputs', () => {
+test('builds stable v48 keys for identical AI analysis inputs', () => {
   const first = key();
   const second = key();
 
-  assert.equal(AI_ANALYSIS_CACHE_VERSION, 'v47');
+  assert.equal(AI_ANALYSIS_CACHE_VERSION, 'v48');
   assert.equal(first, second);
-  assert.match(first, /^ai_analysis_v47_1_/);
+  assert.match(first, /^ai_analysis_v48_1_/);
 });
 
 test('does not reuse analysis produced before the session and cumulative load split', () => {

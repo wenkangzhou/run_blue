@@ -9,7 +9,7 @@ import {
   longRunComparisonScope,
   type LongRunAssessment,
 } from './activityHighlights';
-import { formatRaceExecutionSummary, getRaceExecutionAssessment } from './raceExecution';
+import { roadRaceRecap, getRaceExecutionAssessment } from './raceExecution';
 import { assessTrailExecution, getTrailDetection, getTrailTerrainSummary } from './trailAnalysis';
 
 export type AIConsistencyRule =
@@ -416,18 +416,6 @@ function getRecoveryFirstText(hours: number, locale: string): string {
     : `下一次优先休息或极轻松活动；至少经过 ${hours} 小时并确认疲劳恢复后，再安排质量训练。`;
 }
 
-function prioritizeRaceSummary(
-  summary: string,
-  raceExecution: string | null,
-  locale: string
-): string {
-  if (!raceExecution) return summary;
-  const usesTrainingTemplate = locale.startsWith('en')
-    ? /(?:long[- ]distance|ultra[- ]distance)\s+(?:training|run|workout)|(?:5|10|30)\s*km\s+blocks?/i.test(summary)
-    : /(?:长距离|超长距离)(?:训练|课|跑)|(?:5|10|30)\s*公里分段|长距离模板/.test(summary);
-  return usesTrainingTemplate ? raceExecution : summary;
-}
-
 export function validateAIAnalysisConsistency(
   analysis: AIAnalysis,
   context: AIConsistencyContext
@@ -443,7 +431,8 @@ export function validateAIAnalysisConsistency(
     && !(classification.isTrail || getTrailDetection(context.activity).isTrail)
     ? getRaceExecutionAssessment(context.activity)
     : null;
-  const heartRateRise = isTrail || raceAssessment
+  const raceRecap = classification.isRace && !isTrail && context.activity ? roadRaceRecap(context.activity, raceAssessment, locale) : null;
+  const heartRateRise = isTrail || classification.isRace
     ? null
     : getUnexplainedHeartRateRise(streamAnalysis, longRunAssessment);
   const executionQuality = getExecutionQuality(analysis, context, heartRateRise);
@@ -478,7 +467,7 @@ export function validateAIAnalysisConsistency(
     locale
   );
   if (executionWithHeartRate !== normalizedExecution) correctedRules.add('heart-rate-trend');
-  const raceExecution = raceAssessment ? formatRaceExecutionSummary(raceAssessment, locale) : null;
+  const raceExecution = raceRecap?.headline;
   const longRunExecution = isTrail ? null : getLongRunExecution(context.activity, classification, locale);
   const preferredExecution = raceExecution ?? longRunExecution;
   if (raceExecution && raceExecution !== executionWithHeartRate) correctedRules.add('race-priority');
@@ -507,7 +496,7 @@ export function validateAIAnalysisConsistency(
   }
 
   const normalizedSummary = normalizeNarrative(analysis.summary || '');
-  const racePrioritizedSummary = prioritizeRaceSummary(normalizedSummary, raceExecution, locale);
+  const racePrioritizedSummary = raceRecap?.summary ?? normalizedSummary;
   if (racePrioritizedSummary !== normalizedSummary) correctedRules.add('race-priority');
   const prioritizedSummary = isTrail ? racePrioritizedSummary : prioritizeLongRunSummary(
     racePrioritizedSummary,

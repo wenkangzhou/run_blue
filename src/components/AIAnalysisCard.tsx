@@ -8,7 +8,7 @@ import {
   Activity, AlertTriangle, ChevronRight, Trophy, Radar,
   ArrowRight, ShieldCheck,
 } from 'lucide-react';
-import { getWorkoutTypeLabel } from '@/lib/trainingAnalysis';
+import { formatPace, formatTime, getWorkoutTypeLabel } from '@/lib/trainingAnalysis';
 import { getTrainingStressEvidenceLabel } from '@/lib/trainingStressEvidence';
 import { useAIAnalysis } from '@/hooks/useAIAnalysis';
 import { getActivityTakeaway } from '@/lib/activityTakeaway';
@@ -108,6 +108,10 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
     },
   }[executionQualityLevel];
   const isRace = classification?.isRace;
+  const roadRace = isRace && !classification?.isTrail;
+  const recordedPace = activity.distance > 0 && activity.moving_time > 0
+    ? formatPace(activity.moving_time * 1000 / activity.distance) + '/km' : '—';
+  const recordedHR = activity.average_heartrate && activity.average_heartrate > 0 ? Math.round(activity.average_heartrate) + ' bpm' : '—';
   const hasAdjustedInternalLoad = classification?.loadAdjustment?.applied === true;
   const hasThermalLoad = classification?.loadAdjustment?.thermalSeverity === 'heat-load'
     || classification?.loadAdjustment?.thermalSeverity === 'heat-stress';
@@ -485,15 +489,18 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
             <div className={`rounded-lg border p-4 ${effectStyles[executionQualityLevel].border} ${effectStyles[executionQualityLevel].bg}`}>
               <div className="overflow-hidden rounded-md border border-white/70 bg-white/70 dark:border-zinc-800 dark:bg-zinc-950/30">
                 <AIKeyTakeawayRow
-                  label={t('aiAnalysis.quickExecution', '完成得怎么样')}
+                  label={roadRace ? t('aiAnalysis.raceRecap', '比赛复盘') : t('aiAnalysis.quickExecution', '完成得怎么样')}
                   value={takeaway?.headline ?? analysis.summary}
-                  status={executionQualityDisplay}
+                  status={roadRace ? undefined : executionQualityDisplay}
+                  isLast={roadRace && !takeaway?.review && !takeaway?.achievement}
                 />
-                <AIKeyTakeawayRow
+                {takeaway?.review && <AIKeyTakeawayRow label={t('aiAnalysis.sectionToReview', '值得回看的赛段')} value={takeaway.review} isLast={!takeaway.achievement} />}
+                {takeaway?.achievement && <AIKeyTakeawayRow label={t('aiAnalysis.raceAchievement', '本场成绩亮点')} value={takeaway.achievement} isLast />}
+                {!roadRace && <AIKeyTakeawayRow
                   label={t('aiAnalysis.quickTrainingType', '这是什么训练')}
                   value={quickTrainingType}
                   isLast={!takeaway?.nextStep}
-                />
+                />}
                 {takeaway?.nextStep && (
                   <AIKeyTakeawayRow
                     label={t('aiAnalysis.quickNextStep', '接下来做什么')}
@@ -504,15 +511,21 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
               </div>
 
               <div className="mt-3 grid grid-cols-3 gap-1.5">
+                {roadRace ? <>
+                  <BriefMetric label={t('aiAnalysis.recordedDistance', '记录距离')} value={Number((activity.distance / 1000).toFixed(1)) + ' km'} />
+                  <BriefMetric label={t('aiAnalysis.movingTime', '移动用时')} value={activity.moving_time > 0 ? formatTime(activity.moving_time) : '—'} />
+                  <BriefMetric label={t('aiAnalysis.raceAvgHR', '平均心率')} value={recordedHR} />
+                </> : <>
                 <BriefMetric label={t('aiAnalysis.paceZone', '配速区间')} value={zone.label} valueClassName={zone.color} />
                 <BriefMetric
                   label={t('aiAnalysis.intensity', '强度')}
                   value={intensity ? (isRace ? t('aiAnalysis.extremeRace') : intensity.label) : '--'}
                 />
                 <BriefMetric label={t('aiAnalysis.recovery', '恢复')} value={`${analysis.recoveryHours}h`} valueClassName={isRace ? 'text-red-600' : ''} />
+                </>}
               </div>
 
-              {confidenceLabel && (
+              {confidenceLabel && !roadRace && (
                 <p className="mt-2 text-right font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
                   {confidenceLabel}
                 </p>
@@ -579,21 +592,21 @@ export function AIAnalysisCard({ activity, streams, enabled = true }: AIAnalysis
                     <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <DetailMetric
                         icon={<Target className="h-3 w-3 text-zinc-400" />}
-                        label={t('aiAnalysis.paceZone')}
-                        value={zone.label}
-                        valueClassName={zone.color}
-                        aside={analysis.paceZoneAnalysis?.appropriateness !== 'appropriate'
+                        label={roadRace ? t('aiAnalysis.recordedPace', '移动均配') : t('aiAnalysis.paceZone')}
+                        value={roadRace ? recordedPace : zone.label}
+                        valueClassName={roadRace ? undefined : zone.color}
+                        aside={!roadRace && analysis.paceZoneAnalysis && analysis.paceZoneAnalysis.appropriateness !== 'appropriate'
                           ? (analysis.paceZoneAnalysis?.appropriateness === 'too-fast' ? t('aiAnalysis.tooFast') : t('aiAnalysis.tooSlow'))
                           : undefined}
                       />
                       <DetailMetric
                         icon={<Zap className="h-3 w-3 text-zinc-400" />}
-                        label={t('aiAnalysis.intensity')}
-                        value={intensity ? (isRace ? t('aiAnalysis.extremeRace') : intensity.label) : '--'}
+                        label={roadRace ? t('aiAnalysis.raceAvgHR', '平均心率') : t('aiAnalysis.intensity')}
+                        value={roadRace ? recordedHR : intensity ? (isRace ? t('aiAnalysis.extremeRace') : intensity.label) : '--'}
                       />
                       <DetailMetric
                         icon={<Clock className="h-3 w-3 text-zinc-400" />}
-                        label={t('aiAnalysis.recovery')}
+                        label={roadRace ? t('aiAnalysis.estimatedRecovery', '恢复时间估算') : t('aiAnalysis.recovery')}
                         value={`${analysis.recoveryHours}h`}
                         valueClassName={isRace ? 'text-red-600' : ''}
                       />
